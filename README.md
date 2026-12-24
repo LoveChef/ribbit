@@ -25,6 +25,17 @@ If you like the idea of **Skydive** (computer use in the ChatGPT Mac app) but wa
 |:-:|:-:|:-:|:-:|
 | <img src="docs/img/lyssnar.png" width="150" alt="Listening"> | <img src="docs/img/tanker.png" width="150" alt="Thinking"> | <img src="docs/img/klar.png" width="150" alt="Done"> | <img src="docs/img/sover.png" width="150" alt="Asleep"> |
 
+## Ribbit vs Skydive
+
+| | Ribbit | OpenAI Skydive |
+|---|---|---|
+| AI | Claude | OpenAI, inside ChatGPT |
+| Systems | macOS, Windows | macOS, Windows |
+| Pay | Anthropic API usage | Certain ChatGPT plans |
+| Source | Open, MIT | Closed |
+
+[Full comparison](https://lovechef.github.io/ribbit/skydive-alternative/) · [På svenska](https://lovechef.github.io/ribbit/sv/)
+
 ## Install
 
 You need an [Anthropic API key](https://platform.claude.com). API use is billed separately from a claude.ai subscription.
