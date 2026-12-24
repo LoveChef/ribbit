@@ -114,8 +114,8 @@ function effects(){
   alpha(v.rain,()=>{for(let i=0;i<60;i++){const x=85+(i*61)%350,y=wrap(i*47+t*430,430)+40;path(`M${x} ${y}l-4 16`,null,"#a9c8ffaa",2)}if(wrap(t,3.4)<.12){g.fillStyle="#ffffff55";g.fillRect(0,0,520,520)}});
   alpha(v.party,()=>{for(let i=0;i<70;i++){const x=95+(i*53)%330+Math.sin(t*2+i)*14,y=wrap(i*67+t*(60+i%5*22),420)+50;g.save();g.translate(x,y);g.rotate(t*3+i);g.scale(1,Math.cos(t*5+i));g.fillStyle=["#ff5a7a","#ffd23f","#6c7bff","#41d98a","#ffffff"][i%5];g.fillRect(-4,-6,8,12);g.restore()}});
   alpha(v.think,()=>{for(let i=0;i<3;i++){const a=t*1.9+i*TAU/3,x=CX+Math.cos(a)*128,y=CY-60+Math.sin(a)*34,r=10+Math.sin(a)*4,c=["#ffd66b","#72f0ff","#ff93cf"][i];oval(x,y,r*3,r*3,rad(x,y,r*3,c+"88",c+"00"));oval(x,y,r,r,rad(x-3,y-3,r*1.5,"#fff",c))}});
-  alpha(v.ask,()=>{const y=145+Math.sin(t*3)*6;g.save();g.translate(348,y+22);const k=.6+.4*clamp(v.ask);g.scale(k,k);oval(0,0,38,38,"#fff");path("M-20 26L-36 44L-4 36Z","#fff");g.fillStyle="#2b3a78";g.font="700 48px -apple-system,"Segoe UI",sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText("?",0,3);g.restore()});
-  alpha(v.zzz,()=>{for(let i=0;i<3;i++){const k=wrap(t*.35+i/3,1);alpha(Math.sin(k*Math.PI),()=>{g.fillStyle="#dbe4ff";g.font=`700 ${16+k*26}px -apple-system,"Segoe UI",sans-serif`;g.fillText("z",330+k*44+Math.sin(k*8)*7,200-k*90)})}cloud(CX,400,1.5,.55)});
+  alpha(v.ask,()=>{const y=145+Math.sin(t*3)*6;g.save();g.translate(348,y+22);const k=.6+.4*clamp(v.ask);g.scale(k,k);oval(0,0,38,38,"#fff");path("M-20 26L-36 44L-4 36Z","#fff");g.fillStyle="#2b3a78";g.font="700 48px -apple-system,'Segoe UI',sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText("?",0,3);g.restore()});
+  alpha(v.zzz,()=>{for(let i=0;i<3;i++){const k=wrap(t*.35+i/3,1);alpha(Math.sin(k*Math.PI),()=>{g.fillStyle="#dbe4ff";g.font=`700 ${16+k*26}px -apple-system,'Segoe UI',sans-serif`;g.fillText("z",330+k*44+Math.sin(k*8)*7,200-k*90)})}cloud(CX,400,1.5,.55)});
 }
 function render(){
   const d=cv.width/520;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,520,520);

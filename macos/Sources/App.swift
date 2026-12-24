@@ -444,7 +444,7 @@ struct Main {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let args = CommandLine.arguments
-        if args.count == 3, args[1] == "--iconset" || args[1] == "--snapshot" {
+        if args.count >= 3, args[1] == "--iconset" || args[1] == "--snapshot" {
             Task {
                 do {
                     if args[1] == "--iconset" { try await Art.iconset(to: args[2]) } else { try await Art.snapshot(to: args[2]) }
