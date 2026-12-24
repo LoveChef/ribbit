@@ -18,6 +18,7 @@ static class SelfTest
 {
     class Fake : IComputer
     {
+        public void ReleaseAll() { }
         public readonly List<string> Ran = new();
         public Task<JsonArray> Run(string name, JsonObject input, CancellationToken stop)
         {

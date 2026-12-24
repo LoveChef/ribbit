@@ -3,6 +3,8 @@ import Foundation
 
 final class Fake: Computer {
     var ran: [String] = []
+    var released = 0
+    func releaseAll() { released += 1 }
     func run(_ name: String, _ input: [String: Any]) async throws -> [[String: Any]] {
         ran.append(name)
         if name == "key" { throw ControlError.message("boom") }
@@ -22,7 +24,7 @@ struct AgentTest {
             let agent = Agent(computer: fake, endpoint: URL(string: "http://127.0.0.1:8765/\(allow)")!)
             try await agent.send("test", key: "dummy", model: "claude-opus-5-6", effort: "low", events: events)
             let expected = allow ? ["screenshot", "left_click", "key"] : ["screenshot"]
-            let ok = fake.ran == expected && asked == 1 && said.last == "done"
+            let ok = fake.ran == expected && asked == 1 && said.last == "done" && fake.released == 1
             print(ok ? "PASS" : "FAIL", "allow=\(allow) ran=\(fake.ran) asked=\(asked) said=\(said)")
             failed = failed || !ok
         }

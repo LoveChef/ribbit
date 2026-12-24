@@ -24,7 +24,7 @@ class App : Application
     Agent agent;
     CancellationTokenSource running;
     TaskCompletionSource<bool> approval;
-    bool controlling, voice;
+    bool controlling, voice, canStop;
     OrbWindow orb;
     ChatWindow chat;
     PillWindow pill;
@@ -162,6 +162,7 @@ class App : Application
     async Task<bool> Ask(string task)
     {
         if (running?.IsCancellationRequested != false) return false;
+        if (!canStop) { Add(L("No stop control could be installed, so I won't take over the PC.", "Ingen stoppkontroll kunde installeras, så jag tar inte över datorn.")); return false; }
         approval = new TaskCompletionSource<bool>();
         Pending = task;
         SetMood("fragar");
@@ -263,7 +264,7 @@ class App : Application
         Item(L("Talk  (Ctrl+Alt+Shift+Space)", "Prata  (Ctrl+Alt+Skift+Mellanslag)"), Talk);
         Item(L("Stop  (Ctrl+Alt+.)", "Stoppa  (Ctrl+Alt+.)"), Stop);
         Item(L("Show or hide the orb", "Visa eller göm kulan"), () => { if (orb.IsVisible) orb.Hide(); else orb.Show(); });
-        Item(L("Quit Ribbit", "Avsluta Ribbit"), () => { tray.Dispose(); Shutdown(); });
+        Item(L("Quit Ribbit", "Avsluta Ribbit"), () => { running?.Cancel(); computer.ReleaseAll(); tray.Dispose(); Shutdown(); });
         tray.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) Dispatcher.Invoke(ToggleChat); };
     }
 
@@ -271,9 +272,15 @@ class App : Application
     {
         var handle = new WindowInteropHelper(orb).Handle;
         const uint alt = 1, ctrl = 2, shift = 4, noRepeat = 0x4000;
-        Native.RegisterHotKey(handle, 1, ctrl | alt | noRepeat, 0x20);
-        Native.RegisterHotKey(handle, 2, ctrl | alt | noRepeat, 0xBE);
-        Native.RegisterHotKey(handle, 3, ctrl | alt | shift | noRepeat, 0x20);
+        void Register(int id, uint mods, uint vk, string name)
+        {
+            var ok = Native.RegisterHotKey(handle, id, mods | noRepeat, vk);
+            if (id == 2) canStop |= ok;
+            if (!ok) Add(L($"The shortcut {name} is taken by another app.", $"Kortkommandot {name} används av en annan app."));
+        }
+        Register(1, ctrl | alt, 0x20, "Ctrl+Alt+Space");
+        Register(2, ctrl | alt, 0xBE, "Ctrl+Alt+.");
+        Register(3, ctrl | alt | shift, 0x20, "Ctrl+Alt+Shift+Space");
         HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
         {
             if (msg == 0x0312)
@@ -325,7 +332,10 @@ class App : Application
             return Native.CallNextHookEx(IntPtr.Zero, code, w, l);
         };
         var module = Native.GetModuleHandle(null);
-        Native.SetWindowsHookEx(13, keyHook, module, 0);
-        Native.SetWindowsHookEx(14, mouseHook, module, 0);
+        var keys = Native.SetWindowsHookEx(13, keyHook, module, 0) != IntPtr.Zero;
+        var mouse = Native.SetWindowsHookEx(14, mouseHook, module, 0) != IntPtr.Zero;
+        canStop |= keys;
+        if (!keys) Add(L("Esc Esc is unavailable.", "Esc Esc fungerar inte."));
+        if (!mouse) Add(L("Stopping by moving the mouse is unavailable.", "Det går inte att stoppa genom att flytta musen."));
     }
 }

@@ -100,7 +100,7 @@ struct ChatView: View {
                                     .background(Color.pond.opacity(0.22), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             }
                         } else {
-                            Text(LocalizedStringKey(line.text)).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(formatted(line.text)).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     if let task = model.pending {
@@ -215,4 +215,17 @@ struct Ripple: View {
             .frame(width: 64, height: 64)
             .onAppear { withAnimation(.easeOut(duration: 0.55)) { grown = true } }
     }
+}
+
+/// Markdown without links: a reply must never hide an address behind clickable text.
+private func formatted(_ text: String) -> AttributedString {
+    var result = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    let links = result.runs.filter { $0.link != nil }.map { ($0.range, $0.link!) }
+    for (range, url) in links.reversed() {
+        result[range].link = nil
+        if String(result[range].characters) != url.absoluteString {
+            result.insert(AttributedString(" (\(url.absoluteString))"), at: range.upperBound)
+        }
+    }
+    return result
 }

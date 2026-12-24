@@ -17,6 +17,8 @@ interface IComputer
 {
     /// Runs one computer-toolset member. Returns tool_result content blocks.
     Task<JsonArray> Run(string name, JsonObject input, CancellationToken stop);
+    /// Lets go of every button and key this computer is still holding.
+    void ReleaseAll();
 }
 
 class WindowsComputer : IComputer
@@ -130,8 +132,46 @@ class WindowsComputer : IComputer
         return mods;
     }
 
-    static void Down(IEnumerable<ushort> keys) { foreach (var k in keys) Native.Key(k, true); }
-    static void Up(IEnumerable<ushort> keys) { foreach (var k in keys.Reverse()) Native.Key(k, false); }
+    readonly object gate = new();
+    readonly List<ushort> held = new();
+    bool leftHeld;
+
+    void Down(IEnumerable<ushort> keys)
+    {
+        foreach (var k in keys)
+        {
+            lock (gate) held.Add(k);
+            Native.Key(k, true);
+        }
+    }
+
+    void Up(IEnumerable<ushort> keys)
+    {
+        foreach (var k in keys.Reverse()) Release(k);
+    }
+
+    /// Never throws, so one blocked key cannot keep the others down. A failed key is retried by ReleaseAll.
+    void Release(ushort k)
+    {
+        try { Native.Key(k, false); lock (gate) held.Remove(k); }
+        catch (ControlError) { }
+    }
+
+    void LeftDown() { leftHeld = true; Native.Mouse(0x2); }
+
+    void LeftUp()
+    {
+        try { Native.Mouse(0x4); leftHeld = false; }
+        catch (ControlError) { }
+    }
+
+    public void ReleaseAll()
+    {
+        ushort[] keys;
+        lock (gate) keys = held.ToArray();
+        if (leftHeld) LeftUp();
+        Up(keys);
+    }
 
     public async Task<JsonArray> Run(string name, JsonObject input, CancellationToken stop)
     {
@@ -141,7 +181,7 @@ class WindowsComputer : IComputer
         if (name == "cursor_position") return Ok($"X={(int)(cursor.X / scale)}, Y={(int)(cursor.Y / scale)}");
         if (name == "wait")
         {
-            await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, Number(input, "duration", 1))), stop);
+            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(Number(input, "duration", 1), 0, 30)), stop);
             return Ok();
         }
 
@@ -156,23 +196,23 @@ class WindowsComputer : IComputer
                 OnPointer?.Invoke(x, y);
                 Native.SetCursorPos(x, y);
                 await Task.Delay(80, stop);
-                Down(mods);
                 try
                 {
+                    Down(mods);
                     for (var i = 0; i < clicks; i++) { Native.Mouse(down); Native.Mouse(up); await Task.Delay(40, stop); }
                 }
                 finally { Up(mods); }
                 break;
             case "mouse_move": Native.SetCursorPos(x, y); break;
-            case "left_mouse_down": Native.SetCursorPos(x, y); Native.Mouse(0x2); break;
-            case "left_mouse_up": Native.SetCursorPos(x, y); Native.Mouse(0x4); break;
+            case "left_mouse_down": Native.SetCursorPos(x, y); LeftDown(); break;
+            case "left_mouse_up": Native.SetCursorPos(x, y); LeftUp(); break;
             case "left_click_drag":
                 var (fx, fy) = Point(input["start_coordinate"]) ?? throw new ControlError("start_coordinate is missing");
                 Native.SetCursorPos(fx, fy);
-                Down(mods);
-                Native.Mouse(0x2);
                 try
                 {
+                    Down(mods);
+                    LeftDown();
                     for (var i = 1; i <= 20; i++)
                     {
                         Native.SetCursorPos(fx + (x - fx) * i / 20, fy + (y - fy) * i / 20);
@@ -180,16 +220,16 @@ class WindowsComputer : IComputer
                         await Task.Delay(15, stop);
                     }
                 }
-                finally { Native.Mouse(0x4); Up(mods); }
+                finally { LeftUp(); Up(mods); }
                 break;
             case "scroll":
                 OnPointer?.Invoke(x, y);
                 Native.SetCursorPos(x, y);
                 var dir = Str(input, "scroll_direction");
                 var amount = (int)Math.Min(50, Math.Max(1, Number(input, "scroll_amount", 3))) * 120;
-                Down(mods);
                 try
                 {
+                    Down(mods);
                     if (dir is "left" or "right") Native.Mouse(0x1000, dir == "right" ? amount : -amount);
                     else Native.Mouse(0x800, dir == "up" ? amount : -amount);
                 }
@@ -210,15 +250,15 @@ class WindowsComputer : IComputer
                 for (var i = 0; i < Math.Min(100, Math.Max(1, (int)Number(input, "repeat", 1))); i++)
                 {
                     stop.ThrowIfCancellationRequested();
-                    Down(combo); Up(combo);
+                    try { Down(combo); }
+                    finally { Up(combo); }
                     await Task.Delay(40, stop);
                 }
                 break;
             case "hold_key":
-                var held = ParseCombo(Str(input, "text"));
-                Down(held);
-                try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, Number(input, "duration", 1))), stop); }
-                finally { Up(held); }
+                var keys = ParseCombo(Str(input, "text"));
+                try { Down(keys); await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(Number(input, "duration", 1), 0, 30)), stop); }
+                finally { Up(keys); }
                 break;
             default:
                 throw new ControlError($"Unknown action: {name}");

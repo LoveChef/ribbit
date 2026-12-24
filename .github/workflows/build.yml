@@ -24,9 +24,11 @@ jobs:
           $mock = Start-Process python -ArgumentList tests/mock.py -PassThru
           Start-Sleep 2
           $test = Start-Process out/Ribbit.exe -ArgumentList "--selftest", "$pwd/selftest" -PassThru
+          $null = $test.Handle
           if (-not $test.WaitForExit(180000)) { $test.Kill(); Write-Host "timed out" }
           Stop-Process -Id $mock.Id
           Get-Content selftest/selftest.log
+          if (Select-String -Path selftest/selftest.log -Pattern '^FAIL' -Quiet) { exit 1 }
           exit $test.ExitCode
       - name: Zip
         shell: pwsh

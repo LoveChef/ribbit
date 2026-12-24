@@ -73,6 +73,8 @@ final class Agent {
         if images > 60 { reset(); events.say(L("(Started a new conversation to keep it small.)", "(Började en ny konversation för att hålla nere storleken.)")) }
         messages.append(["role": "user", "content": [textBlock(text)]])
         var approved: Bool?
+        // Whatever ends the task, no button or key may stay held down.
+        defer { computer.releaseAll() }
         for _ in 0..<40 {
             try Task.checkCancellation()
             events.status(.thinking)
@@ -84,6 +86,7 @@ final class Agent {
                 return
             }
             let content = response["content"] as? [[String: Any]] ?? []
+            if content.isEmpty { events.say(L("Claude sent an empty reply. Try again.", "Claude skickade ett tomt svar. Försök igen.")); return }
             messages.append(["role": "assistant", "content": content])
             for block in content where block["type"] as? String == "text" {
                 if let t = block["text"] as? String, !t.isEmpty { events.say(t) }
@@ -110,6 +113,7 @@ final class Agent {
                     events.status(.acting(Self.describe(name)))
                     do {
                         if name != "screenshot" && name != "zoom" { await events.beforeAction() }
+                        try Task.checkCancellation() // the user may have stopped during the pause above
                         guard call["toolset_name"] as? String == "computer" else { throw ControlError.message("Unknown tool") }
                         result["content"] = try await computer.run(name, call["input"] as? [String: Any] ?? [:])
                         if name == "screenshot" || name == "zoom" { images += 1 }

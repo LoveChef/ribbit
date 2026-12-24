@@ -152,6 +152,12 @@ final class Model: ObservableObject {
         try? await Task.sleep(nanoseconds: 200_000_000)
     }
 
+    /// Quitting must not leave a button or key held down.
+    func shutDown() {
+        task?.cancel()
+        computer.releaseAll()
+    }
+
     func stop() {
         guard busy else { stopListening(); if mood == "lyssnar" { mood = "vilar" }; return }
         controlling = false
@@ -271,6 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timer: Timer?
     private var moodWatch: Any?
     private var monitors: [Any] = []
+    private var monitorsTrusted = false
     private var lastEscape = Date.distantPast
     private var travel: (since: Date, distance: CGFloat) = (.distantPast, 0)
     private var lastLook = NSPoint.zero
@@ -316,7 +323,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if hypot(mouse.x - lastLook.x, mouse.y - lastLook.y) > 2 { lastLook = mouse; orbView.look(dx, dy) }
         ticks += 1
         if ticks % 20 == 0 {
-            if model.showSetup || !model.hasKey { model.refreshPermissions() }
+            model.refreshPermissions()
+            // A global monitor installed before Accessibility was granted stays deaf; install it again.
+            if model.canControl, !monitorsTrusted { watchInput() }
             if model.mood == "vilar", !chat.isVisible, Date().timeIntervalSince(model.lastActivity) > 180 { model.mood = "sover" }
         }
     }
@@ -342,6 +351,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The user always wins: Esc twice, or grabbing the mouse, stops a task that is controlling the Mac.
     private func watchInput() {
+        monitors.forEach { NSEvent.removeMonitor($0) }
+        monitors = []
+        monitorsTrusted = AXIsProcessTrusted()
         let handle: (NSEvent) -> Void = { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, self.model.busy,
@@ -360,7 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .mouseMoved], handler: handle) { monitors.append(m) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged], handler: handle) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { handle($0); return $0 }) { monitors.append(m) }
     }
 
@@ -388,6 +400,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openSetup() { model.showSetup = true; showChat() }
     @objc func toggleOrb() { orb.isVisible ? orb.orderOut(nil) : orb.orderFrontRegardless() }
     @objc func quit() { NSApp.terminate(nil) }
+
+    func applicationWillTerminate(_ notification: Notification) { model.shutDown() }
 
     private func buildMenus() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -433,7 +447,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }, 1, &spec, nil, nil)
         for (id, code, mods) in [(1, kVK_Space, optionKey), (2, kVK_ANSI_Period, optionKey | controlKey), (3, kVK_Space, optionKey | shiftKey)] {
             var ref: EventHotKeyRef?
-            RegisterEventHotKey(UInt32(code), UInt32(mods), EventHotKeyID(signature: 0x4B564143, id: UInt32(id)), GetApplicationEventTarget(), 0, &ref)
+            let status = RegisterEventHotKey(UInt32(code), UInt32(mods), EventHotKeyID(signature: 0x4B564143, id: UInt32(id)), GetApplicationEventTarget(), 0, &ref)
+            if status != noErr {
+                let name = ["⌥Space", "⌃⌥.", "⌥⇧Space"][id - 1]
+                model.lines.append(Line(text: L("The shortcut \(name) is taken by another app.", "Kortkommandot \(name) används av en annan app."), mine: false))
+            }
         }
     }
 }

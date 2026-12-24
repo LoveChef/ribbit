@@ -16,6 +16,8 @@ enum ControlError: LocalizedError {
 }
 
 protocol Computer {
+    /// Lets go of every button and key this computer is still holding.
+    func releaseAll()
     /// Runs one computer-toolset member. Returns tool_result content blocks.
     func run(_ name: String, _ input: [String: Any]) async throws -> [[String: Any]]
 }
@@ -64,6 +66,27 @@ final class MacComputer: Computer {
     private func point(_ value: Any?) -> CGPoint? {
         guard let a = value as? [NSNumber], a.count == 2 else { return nil }
         return CGPoint(x: CGFloat(a[0].doubleValue) * scale, y: CGFloat(a[1].doubleValue) * scale)
+    }
+
+    private let lock = NSLock()
+    private var leftHeld = false
+    private var heldKey: (CGKeyCode, CGEventFlags)?
+
+    func releaseAll() {
+        lock.lock()
+        let (button, held) = (leftHeld, heldKey)
+        leftHeld = false
+        heldKey = nil
+        lock.unlock()
+        if button { mouse(.leftMouseUp, cursor) }
+        if let (code, f) = held { key(code, f, down: false) }
+    }
+
+    private func hold(button: Bool? = nil, key: (CGKeyCode, CGEventFlags)? = nil) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let button { leftHeld = button }
+        if let key { heldKey = key }
     }
 
     private var cursor: CGPoint { CGEvent(source: nil)?.location ?? .zero }
@@ -148,7 +171,7 @@ final class MacComputer: Computer {
         }
         if name == "cursor_position" { return [textBlock("X=\(Int(cursor.x / scale)), Y=\(Int(cursor.y / scale))")] }
         if name == "wait" {
-            try await pause(min(30, (input["duration"] as? NSNumber)?.doubleValue ?? 1))
+            try await pause(min(30, max(0, (input["duration"] as? NSNumber)?.doubleValue ?? 1)))
             return [textBlock("OK")]
         }
 
@@ -172,13 +195,14 @@ final class MacComputer: Computer {
                 try await pause(0.04)
             }
         case "mouse_move": mouse(.mouseMoved, at)
-        case "left_mouse_down": mouse(.leftMouseDown, at)
-        case "left_mouse_up": mouse(.leftMouseUp, at)
+        case "left_mouse_down": hold(button: true); mouse(.leftMouseDown, at)
+        case "left_mouse_up": mouse(.leftMouseUp, at); hold(button: false)
         case "left_click_drag":
             guard let from = point(input["start_coordinate"]) else { throw ControlError.message("start_coordinate saknas") }
             mouse(.mouseMoved, from)
+            hold(button: true)
             mouse(.leftMouseDown, from, flags: mods)
-            defer { mouse(.leftMouseUp, cursor, flags: mods) }
+            defer { releaseAll() }
             for i in 1...20 {
                 let t = CGFloat(i) / 20
                 mouse(.leftMouseDragged, CGPoint(x: from.x + (at.x - from.x) * t, y: from.y + (at.y - from.y) * t), flags: mods)
@@ -213,19 +237,21 @@ final class MacComputer: Computer {
         case "key":
             let (code, f) = try parseCombo(input["text"] as? String ?? "")
             for _ in 0..<min(100, max(1, (input["repeat"] as? NSNumber)?.intValue ?? 1)) {
+                try Task.checkCancellation()
                 key(code, f, down: true); key(code, f, down: false)
                 try await pause(0.04)
             }
         case "hold_key":
             let combo = input["text"] as? String ?? ""
             let parts = combo.lowercased().split(separator: "+").map(String.init)
-            let duration = min(30, (input["duration"] as? NSNumber)?.doubleValue ?? 1)
+            let duration = min(30, max(0, (input["duration"] as? NSNumber)?.doubleValue ?? 1))
             if parts.allSatisfy({ Self.modifier($0) != nil }) {
                 throw ControlError.message("Att bara hålla en modifierare stöds inte; använd text på klicket.")
             }
             let (code, f) = try parseCombo(combo)
+            hold(key: (code, f))
             key(code, f, down: true)
-            defer { key(code, f, down: false) }
+            defer { releaseAll() }
             try await pause(duration)
         default:
             throw ControlError.message("Okänd åtgärd: \(name)")
