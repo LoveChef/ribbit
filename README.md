@@ -7,6 +7,8 @@ For <b>macOS</b> and <b>Windows</b>. Powered by the Claude API with your own key
 
 <p align="center"><a href="https://github.com/LoveChef/ribbit/releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="#safety">Safety</a> · <a href="#faq">FAQ</a></p>
 
+https://github.com/user-attachments/assets/c4b17a04-5e2c-40eb-9e21-64d98608716a
+
 <p align="center"><img src="docs/img/empty.png" width="300" alt="Ribbit's chat panel"> <img src="docs/img/chat.png" width="300" alt="Ribbit finishing a task"></p>
 
 ## What it does
