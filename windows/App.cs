@@ -18,6 +18,9 @@ class App : Application
     public readonly List<(string Text, bool Mine)> Lines = new();
     /// Set by the self-test, which then drives the app instead of the normal startup.
     public Action<App> TestRun;
+    /// Only the self-test changes these two, to talk to its local mock.
+    public Uri Endpoint;
+    public Func<string> Key = Preferences.LoadKey;
     public bool Busy, ShowSetup, HasKey = Preferences.LoadKey() != null;
     public string Status = "", Pending;
     readonly WindowsComputer computer = new();
@@ -42,7 +45,12 @@ class App : Application
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         if (TestRun != null) { TestRun(this); return; }
-        agent = new Agent(computer);
+        Boot();
+    }
+
+    public void Boot()
+    {
+        agent = new Agent(computer, Endpoint);
         computer.OnPointer = (x, y) => Dispatcher.Invoke(() => Ripple(x, y));
         orb = new OrbWindow { Clicked = ToggleChat };
         chat = new ChatWindow(this);
@@ -109,7 +117,7 @@ class App : Application
         var text = chat.Input.Text.Trim();
         voice = false;
         silence.Stop();
-        var key = Preferences.LoadKey();
+        var key = Key();
         if (text.Length == 0 || Busy || key == null) return;
         chat.Input.Text = "";
         Busy = true;

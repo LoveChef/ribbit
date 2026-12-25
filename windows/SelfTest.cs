@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -142,5 +144,169 @@ static class SelfTest
             using (var stream = File.Create(Path.Combine(folder, name + ".png"))) encoder.Save(stream);
             chat.Close();
         }
+
+        await EndToEnd(app, folder);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+
+    /// Presses keys the way a person would: without Ribbit's marker.
+    static void Press(params byte[] keys)
+    {
+        foreach (var k in keys) keybd_event(k, 0, 0, IntPtr.Zero);
+        foreach (var k in keys.Reverse()) keybd_event(k, 0, 2, IntPtr.Zero);
+    }
+
+    static async Task<bool> Until(Func<bool> done, int seconds = 30)
+    {
+        for (var i = 0; i < seconds * 20 && !done(); i++) await Task.Delay(50);
+        return done();
+    }
+
+    static JsonObject Call(string name, params (string Key, JsonNode Value)[] input)
+    {
+        var args = new JsonObject();
+        foreach (var (key, value) in input) args[key] = value;
+        return new JsonObject { ["type"] = "tool_use", ["name"] = name, ["input"] = args, ["toolset_name"] = "computer" };
+    }
+
+    /// The whole app as a user runs it: chat, approval, real clicks and typing, stop controls.
+    static async Task EndToEnd(App app, string folder)
+    {
+        var script = new List<JsonObject>();
+        var results = new List<JsonNode>();
+        var requestOk = true;
+        using var listener = new HttpListener();
+        listener.Prefixes.Add("http://127.0.0.1:8766/");
+        listener.Start();
+        _ = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                var context = await listener.GetContextAsync();
+                var body = JsonNode.Parse(await new StreamReader(context.Request.InputStream, Encoding.UTF8).ReadToEndAsync());
+                requestOk &= context.Request.Headers["x-api-key"] == "dummy" && context.Request.Headers["anthropic-version"] != null
+                    && body["tools"][0]["type"].GetValue<string>() == "computer_toolset_20260801";
+                var last = body["messages"].AsArray()[^1]["content"].AsArray();
+                var answered = last.Where(b => b["type"].GetValue<string>() == "tool_result").ToList();
+                JsonObject reply;
+                if (answered.Count == 0)
+                {
+                    var content = new JsonArray();
+                    for (var i = 0; i < script.Count; i++)
+                    {
+                        var call = (JsonObject)script[i].DeepClone();
+                        call["id"] = $"e{Guid.NewGuid():N}";
+                        content.Add(call);
+                    }
+                    reply = new JsonObject { ["stop_reason"] = "tool_use", ["content"] = content };
+                }
+                else
+                {
+                    results.AddRange(answered.Select(r => r.DeepClone()));
+                    reply = new JsonObject { ["stop_reason"] = "end_turn", ["content"] = new JsonArray(WindowsComputer.TextBlock("done")) };
+                }
+                var data = Encoding.UTF8.GetBytes(reply.ToJsonString());
+                context.Response.ContentType = "application/json";
+                await context.Response.OutputStream.WriteAsync(data);
+                context.Response.Close();
+            }
+        });
+
+        app.Lines.Clear();
+        app.Pending = null;
+        app.ShowSetup = false;
+        app.HasKey = true;
+        app.Key = () => "dummy";
+        app.Endpoint = new Uri("http://127.0.0.1:8766/");
+        app.Boot();
+
+        var box = new TextBox { FontSize = 24, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
+        var window = new Window { Title = "Ribbit end to end", Content = box, Width = 500, Height = 300, Left = 40, Top = 40 };
+        window.Show();
+        await Task.Delay(1500);
+        var chat = app.Windows.OfType<ChatWindow>().Last();
+        var fit = Math.Min(1.0, 1440.0 / Math.Max(Native.GetSystemMetrics(0), Native.GetSystemMetrics(1)));
+        JsonArray At(double x, double y)
+        {
+            var p = box.PointToScreen(new Point(x, y));
+            return new JsonArray(p.X * fit, p.Y * fit);
+        }
+
+        async Task<bool> Run(bool? allow, params JsonObject[] calls)
+        {
+            script.Clear();
+            script.AddRange(calls);
+            results.Clear();
+            app.Lines.Clear();
+            window.Activate();
+            box.Focus();
+            await Task.Delay(400);
+            app.ShowChat();
+            await Task.Delay(400);
+            chat.Input.Text = "go";
+            app.Submit();
+            var asked = await Until(() => app.Pending != null);
+            if (asked && allow is bool answer) app.Answer(answer);
+            return asked;
+        }
+        string Errors() => string.Join(" | ", results.Where(r => r["is_error"] != null).Select(r => r["content"][0]["text"].GetValue<string>()));
+        string Said() => string.Join(" | ", app.Lines.Select(l => l.Text));
+
+        // Typing straight after approval must reach the window the user was in, not Ribbit.
+        Check(await Run(true, Call("screenshot"), Call("type", ("text", "utan klick"))), "e2e: asks before controlling");
+        await Until(() => !app.Busy);
+        await Task.Delay(500);
+        Check(box.Text == "utan klick", $"e2e: focus returns after approval: '{box.Text}' {Errors()}");
+
+        box.Text = "";
+        Native.SetCursorPos(Native.GetSystemMetrics(0) - 5, 5); // far away, so the first click is a long jump
+        await Task.Delay(300);
+        await Run(true,
+            Call("screenshot"),
+            Call("left_click", ("coordinate", At(200, 100))),
+            Call("type", ("text", "hela vägen\nrad två")),
+            Call("zoom", ("region", new JsonArray(0, 0, 400, 300))),
+            Call("scroll", ("coordinate", At(200, 100)), ("scroll_direction", "down"), ("scroll_amount", 2)),
+            Call("key", ("text", "ctrl+minus")),
+            Call("left_click_drag", ("start_coordinate", At(2, 12)), ("coordinate", At(460, 12))),
+            Call("cursor_position"));
+        await Until(() => !app.Busy);
+        await Task.Delay(500);
+        Check(box.Text.Replace("\r", "") == "hela vägen\nrad två", $"e2e: click and type: '{box.Text}'");
+        Check(box.SelectedText.StartsWith("hela"), $"e2e: drag selects: '{box.SelectedText}'");
+        Check(results.Count == 8 && Errors() == "", $"e2e: {results.Count} results, errors: {Errors()}");
+        Check(results.Count > 3 && results[0]["content"][0]["type"].GetValue<string>() == "image" && results[3]["content"][0]["type"].GetValue<string>() == "image", "e2e: screenshot and zoom return images");
+        Check(Said().EndsWith("done"), $"e2e: finished without stopping itself: {Said()}");
+        Check(chat.IsVisible, "e2e: chat returns with the reply");
+
+        box.Text = "";
+        await Run(false, Call("type", ("text", "nej")));
+        await Until(() => !app.Busy);
+        await Task.Delay(300);
+        Check(box.Text == "" && Errors().Contains("did not allow"), $"e2e: denied: '{box.Text}' {Errors()}");
+
+        await Run(true, Call("left_click", ("coordinate", At(200, 100))), Call("wait", ("duration", 30)));
+        await Task.Delay(1500);
+        Press(0x1B);
+        await Task.Delay(100);
+        Press(0x1B);
+        Check(await Until(() => !app.Busy, 8), "e2e: Esc Esc stops");
+        app.Stop();
+        await Until(() => !app.Busy);
+
+        await Run(true, Call("left_click", ("coordinate", At(200, 100))), Call("wait", ("duration", 30)));
+        await Task.Delay(1500);
+        Press(0x11, 0x12, 0xBE);
+        Check(await Until(() => !app.Busy, 8), "e2e: Ctrl+Alt+. stops");
+        app.Stop();
+        await Until(() => !app.Busy);
+
+        chat.Hide();
+        Press(0x11, 0x12, 0x20);
+        Check(await Until(() => chat.IsVisible, 5), "e2e: Ctrl+Alt+Space opens the chat");
+        Check(requestOk, "e2e: request headers and toolset");
+        window.Close();
+        listener.Stop();
     }
 }
