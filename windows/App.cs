@@ -251,9 +251,13 @@ class App : Application
         SetMood("lyssnar");
         await Task.Delay(350);
         // The hotkey's modifiers may still be held down; release them before Win+H.
-        foreach (ushort k in new ushort[] { 0x10, 0x11, 0x12 }) Native.Key(k, false);
-        foreach (var k in new ushort[] { 0x5B, 0x48 }) Native.Key(k, true);
-        foreach (var k in new ushort[] { 0x48, 0x5B }) Native.Key(k, false);
+        try
+        {
+            foreach (ushort k in new ushort[] { 0x10, 0x11, 0x12 }) Native.Key(k, false);
+            foreach (var k in new ushort[] { 0x5B, 0x48 }) Native.Key(k, true);
+            foreach (var k in new ushort[] { 0x48, 0x5B }) Native.Key(k, false);
+        }
+        catch (ControlError e) { voice = false; Add(e.Message); } // otherwise it would take the app down
     }
 
     public void Typed()

@@ -254,7 +254,7 @@ class PillWindow : Floating
         stack.Children.Add(status);
         stack.Children.Add(hint);
         Content = Theme.Card(stack, Theme.Night, 24, new Thickness(12, 6, 12, 6));
-        Loaded += (_, _) => ClickThrough(true);
+        SourceInitialized += (_, _) => ClickThrough(true); // before it is ever on screen
     }
 
     public void Say(string text) => status.Text = text;
@@ -268,9 +268,9 @@ class RippleWindow : Floating
         var scale = new ScaleTransform(0.25, 0.25);
         var circle = new Ellipse { Stroke = Theme.Pond, StrokeThickness = 3, Fill = Theme.PondSoft, RenderTransform = scale, RenderTransformOrigin = new Point(0.5, 0.5) };
         Content = circle;
+        SourceInitialized += (_, _) => ClickThrough(true); // it sits exactly where the click lands
         Loaded += (_, _) =>
         {
-            ClickThrough(true);
             var time = TimeSpan.FromMilliseconds(550);
             var grow = new DoubleAnimation(1, time);
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);

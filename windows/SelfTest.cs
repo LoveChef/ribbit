@@ -77,6 +77,13 @@ static class SelfTest
         Check(WindowsComputer.ParseCombo("ctrl+shift+s").SequenceEqual(new ushort[] { 0x11, 0x10, 0x53 }), "key combo ctrl+shift+s");
         Check(WindowsComputer.ParseCombo("Return").SequenceEqual(new ushort[] { 0x0D }), "key Return");
 
+        foreach (var combo in new[] { "ctrl+minus", "ctrl+plus", "ctrl+equal", "ctrl+period", "ctrl+slash", "Page_Down", "pageup", "super+period", "KP_Enter", "kp_5", "Print", "Super_L", "alt+F4" })
+        {
+            string error = null;
+            try { WindowsComputer.ParseCombo(combo); } catch (ControlError e) { error = e.Message; }
+            Check(error == null, $"key {combo} {error}");
+        }
+
         // Real input: click into a text box and type.
         var box = new TextBox { FontSize = 24, AcceptsReturn = true };
         var window = new Window { Title = "Ribbit self-test", Content = box, Width = 500, Height = 300, Left = 60, Top = 60, Topmost = true };

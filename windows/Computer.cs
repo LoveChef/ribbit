@@ -97,12 +97,21 @@ class WindowsComputer : IComputer
         ["return"] = 0x0D, ["enter"] = 0x0D, ["tab"] = 0x09, ["escape"] = 0x1B, ["esc"] = 0x1B, ["backspace"] = 0x08,
         ["delete"] = 0x2E, ["insert"] = 0x2D, ["space"] = 0x20, ["page_up"] = 0x21, ["prior"] = 0x21, ["page_down"] = 0x22, ["next"] = 0x22,
         ["end"] = 0x23, ["home"] = 0x24, ["left"] = 0x25, ["up"] = 0x26, ["right"] = 0x27, ["down"] = 0x28,
+        ["pageup"] = 0x21, ["pagedown"] = 0x22, ["kp_enter"] = 0x0D, ["print"] = 0x2C, ["caps_lock"] = 0x14, ["menu"] = 0x5D,
+    };
+
+    /// X11 names for punctuation, which the model uses in combos such as "ctrl+minus".
+    static readonly Dictionary<string, char> Named = new()
+    {
+        ["minus"] = '-', ["plus"] = '+', ["equal"] = '=', ["comma"] = ',', ["period"] = '.', ["slash"] = '/', ["backslash"] = '\\',
+        ["semicolon"] = ';', ["apostrophe"] = '\'', ["grave"] = '`', ["bracketleft"] = '[', ["bracketright"] = ']',
     };
 
     static ushort? Modifier(string name) => name switch
     {
-        "shift" => 0x10, "ctrl" or "control" => 0x11, "alt" or "option" => 0x12,
-        "super" or "win" or "cmd" or "command" or "meta" => 0x5B, _ => null,
+        "shift" or "shift_l" or "shift_r" => 0x10, "ctrl" or "control" or "control_l" or "control_r" => 0x11,
+        "alt" or "alt_l" or "alt_r" or "option" => 0x12,
+        "super" or "super_l" or "super_r" or "win" or "cmd" or "command" or "meta" => 0x5B, _ => null,
     };
 
     static List<ushort> Modifiers(string combo) =>
@@ -118,12 +127,15 @@ class WindowsComputer : IComputer
             if (Modifier(part) is ushort m) mods.Add(m);
             else if (Keys.TryGetValue(part, out var k)) key = k;
             else if (part.Length > 1 && part[0] == 'f' && int.TryParse(part[1..], out var f) && f is >= 1 and <= 24) key = (ushort)(0x6F + f);
-            else if (part.Length == 1)
+            else if (part.Length == 4 && part.StartsWith("kp_") && char.IsAsciiDigit(part[3])) key = (ushort)(0x60 + part[3] - '0');
+            else if (part.Length == 1 || Named.ContainsKey(part))
             {
-                var scan = Native.VkKeyScan(part[0]);
+                var scan = Native.VkKeyScan(part.Length == 1 ? part[0] : Named[part]);
                 if (scan == -1) throw new ControlError($"Unknown key: {part}");
                 key = (ushort)(scan & 0xFF);
                 if ((scan & 0x100) != 0) mods.Add(0x10);
+                if ((scan & 0x200) != 0) mods.Add(0x11);
+                if ((scan & 0x400) != 0) mods.Add(0x12);
             }
             else throw new ControlError($"Unknown key: {part}");
         }
