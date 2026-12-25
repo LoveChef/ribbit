@@ -112,12 +112,19 @@ final class MacComputer: Computer {
         "left": 123, "right": 124, "down": 125, "up": 126,
     ]
 
+    /// X11 names, which the model uses in combos such as "cmd+minus".
+    private static let aliases = [
+        "minus": "-", "equal": "=", "comma": ",", "period": ".", "slash": "/", "backslash": "\\", "semicolon": ";",
+        "apostrophe": "'", "grave": "`", "bracketleft": "[", "bracketright": "]", "pageup": "page_up", "pagedown": "page_down",
+        "kp_enter": "return",
+    ]
+
     private static func modifier(_ name: String) -> CGEventFlags? {
         switch name {
-        case "shift": return .maskShift
-        case "ctrl", "control": return .maskControl
-        case "alt", "option": return .maskAlternate
-        case "super", "cmd", "command", "meta": return .maskCommand
+        case "shift", "shift_l", "shift_r": return .maskShift
+        case "ctrl", "control", "control_l", "control_r": return .maskControl
+        case "alt", "alt_l", "alt_r", "option": return .maskAlternate
+        case "super", "super_l", "super_r", "win", "cmd", "command", "meta": return .maskCommand
         default: return nil
         }
     }
@@ -130,12 +137,13 @@ final class MacComputer: Computer {
         return f
     }
 
-    private func parseCombo(_ combo: String) throws -> (CGKeyCode, CGEventFlags) {
+    func parseCombo(_ combo: String) throws -> (CGKeyCode, CGEventFlags) {
         var f: CGEventFlags = []
         var code: CGKeyCode?
         for part in combo.lowercased().split(separator: "+").map(String.init) {
             if let m = Self.modifier(part) { f.insert(m) }
-            else if let c = Self.keyCodes[part] { code = c }
+            else if part == "plus" { code = Self.keyCodes["="]; f.insert(.maskShift) }
+            else if let c = Self.keyCodes[Self.aliases[part] ?? part] { code = c }
             else { throw ControlError.message("Okänd tangent: \(part)") }
         }
         guard let c = code else { throw ControlError.message("Ingen tangent i: \(combo)") }

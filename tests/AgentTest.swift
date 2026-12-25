@@ -28,6 +28,9 @@ struct AgentTest {
             print(ok ? "PASS" : "FAIL", "allow=\(allow) ran=\(fake.ran) asked=\(asked) said=\(said)")
             failed = failed || !ok
         }
+        for combo in ["cmd+minus", "cmd+plus", "cmd+equal", "ctrl+period", "Page_Down", "pageup", "KP_Enter", "Super_L+space", "cmd+slash"] {
+            do { _ = try MacComputer().parseCombo(combo) } catch { print("FAIL key \(combo)"); failed = true }
+        }
         exit(failed ? 1 : 0)
     }
 }
