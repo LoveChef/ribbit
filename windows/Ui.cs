@@ -157,7 +157,15 @@ class ChatWindow : Floating
         save.Margin = new Thickness(0, 12, 0, 12);
         setup.Children.Add(save);
         setup.Children.Add(Theme.Label(L("Screenshots and messages are sent to Anthropic with your key.", "Skärmbilder och meddelanden skickas till Anthropic med din nyckel."), 11, Theme.Soft));
+        var privacy = Theme.Button(L("Privacy policy", "Integritetspolicy"), () => Open(PrivacyUrl));
+        privacy.HorizontalAlignment = HorizontalAlignment.Left;
+        privacy.Margin = new Thickness(0, 8, 0, 0);
+        setup.Children.Add(privacy);
     }
+
+    const string PrivacyUrl = "https://lovechef.github.io/ribbit/privacy.html";
+
+    static void Open(string url) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 
     void ShowMenu()
     {
@@ -177,6 +185,10 @@ class ChatWindow : Floating
             Item(title, p.Effort == id, () => { p.Effort = id; p.Save(); });
         menu.Items.Add(new Separator());
         Item(L("API key…", "API-nyckel…"), false, () => { app.ShowSetup = true; Refresh(); });
+        if (app.HasKey && !app.Busy) Item(L("Remove API key", "Ta bort API-nyckeln"), false, app.DeleteKey);
+        menu.Items.Add(new Separator());
+        Item(L("Report a problem or response…", "Rapportera ett problem eller svar…"), false, () => Open("https://github.com/LoveChef/ribbit/issues/new"));
+        Item(L("Privacy policy", "Integritetspolicy"), false, () => Open(PrivacyUrl));
         menu.IsOpen = true;
     }
 

@@ -30,6 +30,8 @@ class Preferences
         catch (Exception e) when (e is IOException or CryptographicException or UnauthorizedAccessException) { return null; }
     }
 
+    public static void DeleteKey() => File.Delete(KeyFile);
+
     public static void SaveKey(string key) =>
         File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser));
 }

@@ -101,6 +101,14 @@ class App : Application
         chat.Refresh();
     }
 
+    public void DeleteKey()
+    {
+        if (Busy) return;
+        Preferences.DeleteKey();
+        HasKey = false;
+        chat.Refresh();
+    }
+
     public void NewChat()
     {
         if (Busy) return;

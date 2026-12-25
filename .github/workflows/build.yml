@@ -43,6 +43,29 @@ jobs:
           name: Ribbit-windows-x64
           path: Ribbit-windows-x64.zip
 
+  # Microsoft Store package. Kept apart so it can never block a GitHub release.
+  store:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Install and self-test the package
+        shell: pwsh
+        run: ./windows/store/test.ps1
+      - name: Package for upload
+        shell: pwsh
+        env:
+          STORE_NAME: ${{ vars.STORE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+        run: ./windows/store/pack.ps1 -Name $env:STORE_NAME -Publisher $env:STORE_PUBLISHER -PublisherName $env:STORE_PUBLISHER_NAME
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ribbit-store-msix
+          path: Ribbit.msix
+
   macos:
     runs-on: macos-15
     steps:
@@ -67,7 +90,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Ribbit-*
+          pattern: Ribbit-{macos,windows-x64}
           merge-multiple: true
       - name: Publish release
         env:
