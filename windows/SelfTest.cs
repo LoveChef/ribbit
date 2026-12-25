@@ -276,23 +276,24 @@ static class SelfTest
             Call("zoom", ("region", new JsonArray(0, 0, 400, 300))),
             Call("scroll", ("coordinate", At(200, 100)), ("scroll_direction", "down"), ("scroll_amount", 2)),
             Call("key", ("text", "ctrl+minus")),
-            Call("left_click_drag", ("start_coordinate", At(2, 12)), ("coordinate", At(460, 12))),
+            Call("left_click_drag", ("start_coordinate", At(8, 14)), ("coordinate", At(460, 12))),
             Call("cursor_position"));
         await Until(() => !app.Busy);
         await Task.Delay(500);
         Check(box.Text.Replace("\r", "") == "hela vägen\nrad två", $"e2e: click and type: '{box.Text}'");
         Check(box.SelectedText.StartsWith("hela"), $"e2e: drag selects: '{box.SelectedText}', caret {box.CaretIndex}, {(results.Count > 7 ? results[7]["content"][0]["text"] : "")}, wanted {At(460, 12).ToJsonString()}");
-
-        // The separate button actions must select too.
-        box.Select(0, 0);
-        await Run(true, Call("left_mouse_down", ("coordinate", At(2, 12))), Call("mouse_move", ("coordinate", At(460, 12))), Call("left_mouse_up", ("coordinate", At(460, 12))));
-        await Until(() => !app.Busy);
-        await Task.Delay(500);
-        Check(box.SelectedText.StartsWith("hela"), $"e2e: button down, move, up selects: '{box.SelectedText}' {Errors()}");
         Check(results.Count == 8 && Errors() == "", $"e2e: {results.Count} results, errors: {Errors()}");
         Check(results.Count > 3 && results[0]["content"][0]["type"].GetValue<string>() == "image" && results[3]["content"][0]["type"].GetValue<string>() == "image", "e2e: screenshot and zoom return images");
         Check(Said().EndsWith("done"), $"e2e: finished without stopping itself: {Said()}");
         Check(chat.IsVisible, "e2e: chat returns with the reply");
+
+        // The separate button actions must select too.
+        box.Text = "hela vägen";
+        box.Select(box.Text.Length, 0);
+        await Run(true, Call("left_mouse_down", ("coordinate", At(8, 14))), Call("mouse_move", ("coordinate", At(460, 12))), Call("left_mouse_up", ("coordinate", At(460, 12))));
+        await Until(() => !app.Busy);
+        await Task.Delay(500);
+        Check(box.SelectedText.StartsWith("hela"), $"e2e: button down, move, up selects: '{box.SelectedText}' {Errors()}");
 
         box.Text = "";
         await Run(false, Call("type", ("text", "nej")));
