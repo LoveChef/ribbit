@@ -42,6 +42,15 @@ static class Native
     public static void Mouse(uint flags, int data = 0) =>
         Send(new INPUT { type = 0, u = new UNION { mi = new MOUSEINPUT { dwFlags = flags, mouseData = data, dwExtraInfo = Marker } } });
 
+    /// Moves the pointer as input, not only as a position: drag-and-drop and selection need real move events.
+    public static void MoveTo(int x, int y)
+    {
+        SetCursorPos(x, y);
+        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+        Send(new INPUT { type = 0, u = new UNION { mi = new MOUSEINPUT {
+            dx = (int)Math.Ceiling(x * 65536.0 / w), dy = (int)Math.Ceiling(y * 65536.0 / h), dwFlags = 0x8001, dwExtraInfo = Marker } } });
+    }
+
     public static void Key(ushort vk, bool down)
     {
         uint flags = down ? 0u : 2u;

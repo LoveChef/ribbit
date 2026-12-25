@@ -215,22 +215,24 @@ class WindowsComputer : IComputer
                 }
                 finally { Up(mods); }
                 break;
-            case "mouse_move": Native.SetCursorPos(x, y); break;
-            case "left_mouse_down": Native.SetCursorPos(x, y); LeftDown(); break;
-            case "left_mouse_up": Native.SetCursorPos(x, y); LeftUp(); break;
+            case "mouse_move": Native.MoveTo(x, y); break;
+            case "left_mouse_down": Native.MoveTo(x, y); await Task.Delay(80, stop); LeftDown(); break;
+            case "left_mouse_up": Native.MoveTo(x, y); await Task.Delay(80, stop); LeftUp(); break;
             case "left_click_drag":
                 var (fx, fy) = Point(input["start_coordinate"]) ?? throw new ControlError("start_coordinate is missing");
-                Native.SetCursorPos(fx, fy);
+                Native.MoveTo(fx, fy);
+                await Task.Delay(80, stop);
                 try
                 {
                     Down(mods);
                     LeftDown();
+                    await Task.Delay(80, stop);
                     for (var i = 1; i <= 20; i++)
                     {
-                        Native.SetCursorPos(fx + (x - fx) * i / 20, fy + (y - fy) * i / 20);
-                        Native.Mouse(0x1);
+                        Native.MoveTo(fx + (x - fx) * i / 20, fy + (y - fy) * i / 20);
                         await Task.Delay(15, stop);
                     }
+                    await Task.Delay(80, stop);
                 }
                 finally { LeftUp(); Up(mods); }
                 break;
