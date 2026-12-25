@@ -56,7 +56,11 @@ Building it yourself takes about a minute and needs only the Command Line Tools 
 git clone https://github.com/LoveChef/ribbit.git && ribbit/macos/build.sh && open ribbit/macos/Ribbit.app
 ```
 
-Or download `Ribbit-macos.zip` from Releases. It is not notarized: after the first launch attempt, allow it under **System Settings → Privacy & Security → Open Anyway**.
+Or download `Ribbit-macos.zip` from Releases. It is not notarized by Apple, so the first launch says Apple could not verify that "Ribbit" is free of malware:
+
+1. Click **Done** (not Move to Trash).
+2. Open **System Settings → Privacy & Security** and scroll down.
+3. Click **Open Anyway** next to Ribbit, then confirm.
 
 Then paste your API key and enable **Screen Recording** and **Accessibility** from the setup panel. A rebuilt app may need those two switched off and on again.
 
